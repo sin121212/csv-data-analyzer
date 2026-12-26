@@ -19,7 +19,7 @@ Works two ways:
 - Sidebar filters (categorical + numeric ranges)
 - Overview: shape, dtypes, nulls, preview
 - Descriptive statistics
-- Charts: histogram, box, scatter, bar counts, correlation heatmap
+- Charts: histogram, box, scatter, bar counts, stacked bar, correlation heatmap
 - Download filtered CSV
 
 ---

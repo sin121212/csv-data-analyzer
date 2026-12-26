@@ -99,6 +99,72 @@ def render_statistics(df: pd.DataFrame) -> None:
         st.dataframe(vc, use_container_width=True)
 
 
+def render_stacked_bar_chart(df: pd.DataFrame) -> None:
+    """Stacked bar: category on X, stack segments by another category, count or numeric agg."""
+    nums = numeric_columns(df)
+    cats = categorical_columns(df)
+
+    if len(cats) < 2:
+        st.warning("Need at least two categorical columns for a stacked bar chart.")
+        return
+
+    x = st.selectbox("X axis (category)", cats, key="stack_x")
+    stack_options = [c for c in cats if c != x]
+    stack = st.selectbox("Stack by", stack_options, key="stack_by")
+    value_mode = st.selectbox(
+        "Bar height",
+        ["Count"] + ([f"Sum of {c}" for c in nums] + [f"Mean of {c}" for c in nums]),
+        key="stack_value",
+    )
+    top_n = st.slider("Top X categories", 3, 30, 10, key="stack_top_n")
+
+    work = df[[x, stack]].copy() if value_mode == "Count" else df[[x, stack, value_mode.split(" of ", 1)[1]]].copy()
+    work[x] = work[x].astype(str)
+    work[stack] = work[stack].astype(str)
+    work = work.dropna(subset=[x, stack])
+
+    top_x = work[x].value_counts().head(top_n).index.tolist()
+    work = work[work[x].isin(top_x)]
+    if work.empty:
+        st.info("No data to plot after filtering.")
+        return
+
+    if value_mode == "Count":
+        agg = work.groupby([x, stack], dropna=False).size().reset_index(name="value")
+        y_label = "count"
+        title = f"Count of {x} stacked by {stack}"
+    else:
+        agg_fn, y_col = value_mode.split(" of ", 1)
+        agg_fn = agg_fn.lower()
+        work = work.dropna(subset=[y_col])
+        if work.empty:
+            st.info("No numeric values to aggregate.")
+            return
+        agg = (
+            work.groupby([x, stack], dropna=False)[y_col]
+            .agg(agg_fn)
+            .reset_index(name="value")
+        )
+        y_label = f"{agg_fn}({y_col})"
+        title = f"{y_label} of {x} stacked by {stack}"
+
+    # Keep X order by total bar height (descending)
+    order = (
+        agg.groupby(x)["value"].sum().sort_values(ascending=False).index.tolist()
+    )
+    fig = px.bar(
+        agg,
+        x=x,
+        y="value",
+        color=stack,
+        barmode="stack",
+        category_orders={x: order},
+        labels={"value": y_label},
+        title=title,
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+
 def render_charts(df: pd.DataFrame) -> None:
     st.subheader("Charts")
     nums = numeric_columns(df)
@@ -111,6 +177,7 @@ def render_charts(df: pd.DataFrame) -> None:
             "Box plot",
             "Scatter",
             "Bar (counts)",
+            "Stacked bar",
             "Correlation heatmap",
         ],
     )
@@ -166,6 +233,9 @@ def render_charts(df: pd.DataFrame) -> None:
         counts.columns = [col, "count"]
         fig = px.bar(counts, x=col, y="count", title=f"Top {top_n} values of {col}")
         st.plotly_chart(fig, use_container_width=True)
+
+    elif chart_type == "Stacked bar":
+        render_stacked_bar_chart(df)
 
     elif chart_type == "Correlation heatmap":
         if len(nums) < 2:
